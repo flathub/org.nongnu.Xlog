@@ -46,5 +46,7 @@ modules:
           type: anitya
           project-id: 15625
           url-template: https://download.savannah.nongnu.org/releases/xlog/xlog-$version.tar.gz
+      - type: patch
+        path: fix-print-portal-columns.patch
       - type: file
         path: org.nongnu.Xlog.metainfo.xml

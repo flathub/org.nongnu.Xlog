@@ -1,0 +1,32 @@
+--- a/src/gui_gtkprintdialog.c
++++ b/src/gui_gtkprintdialog.c
+@@ -908,6 +908,29 @@
+ 	if (gtk_notebook_get_current_page (GTK_NOTEBOOK(mainnotebook)) == -1)
+ 		return;
+ 
++	/* Portal printing does not run the custom Columns widget callbacks. */
++	logtype *logwindow = g_list_nth_data (logwindowlist,
++		gtk_notebook_get_current_page (GTK_NOTEBOOK (mainnotebook)));
++	boolnr = column_visible (logwindow, NR);
++	booldate = column_visible (logwindow, DATE);
++	boolutc = column_visible (logwindow, GMT);
++	boolend = column_visible (logwindow, GMTEND);
++	boolcall = column_visible (logwindow, CALL);
++	boolmhz = column_visible (logwindow, BAND);
++	boolmode = column_visible (logwindow, MODE);
++	booltx = column_visible (logwindow, RST);
++	boolrx = column_visible (logwindow, MYRST);
++	boolawards = column_visible (logwindow, AWARDS);
++	boolqslout = column_visible (logwindow, QSLOUT);
++	boolqslin = column_visible (logwindow, QSLIN);
++	boolpower = column_visible (logwindow, POWER);
++	boolname = column_visible (logwindow, NAME);
++	boolqth = column_visible (logwindow, QTH);
++	boollocator = column_visible (logwindow, LOCATOR);
++	boolfree1 = column_visible (logwindow, U1);
++	boolfree2 = column_visible (logwindow, U2);
++	boolremarks = column_visible (logwindow, REMARKS);
++
+ 	operation = gtk_print_operation_new ();
+ 	data = g_new0 (PrintData, 1);
+ 
