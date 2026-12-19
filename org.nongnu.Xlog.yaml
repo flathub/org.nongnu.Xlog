@@ -48,5 +48,7 @@ modules:
           url-template: https://download.savannah.nongnu.org/releases/xlog/xlog-$version.tar.gz
       - type: patch
         path: fix-print-portal-columns.patch
+      - type: patch
+        path: fix-print-column-widths.patch
       - type: file
         path: org.nongnu.Xlog.metainfo.xml
