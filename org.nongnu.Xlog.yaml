@@ -40,15 +40,11 @@ modules:
       - install -Dm644 org.nongnu.Xlog.metainfo.xml -t /app/share/metainfo/
     sources:
       - type: archive
-        url: https://download.savannah.nongnu.org/releases/xlog/xlog-3.0.0.tar.gz
-        sha256: d6a5cfb7ca3d9ad3bb56586f4e2ef8f40bf0c248bf8306f8fe22ff665b3d9e86
+        url: https://download.savannah.nongnu.org/releases/xlog/xlog-3.0.1.tar.gz
+        sha256: 54576d5fbd287246fd7316efd361f986ee2ad5327d087467d1cd2f6b5b9df109
         x-checker-data:
           type: anitya
           project-id: 15625
           url-template: https://download.savannah.nongnu.org/releases/xlog/xlog-$version.tar.gz
-      - type: patch
-        path: fix-print-portal-columns.patch
-      - type: patch
-        path: fix-print-column-widths.patch
       - type: file
         path: org.nongnu.Xlog.metainfo.xml
