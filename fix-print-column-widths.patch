@@ -1,0 +1,431 @@
+--- a/src/gui_gtkprintdialog.c
++++ b/src/gui_gtkprintdialog.c
+@@ -37,7 +37,6 @@
+ typedef struct 
+ {
+ 	gdouble font_height;
+-	gdouble font_width;
+ 	gdouble top_margin;
+ 	gdouble left_margin;
+ 	gdouble page_height;
+@@ -69,8 +68,6 @@
+ {
+ 	PrintData *data = (PrintData *)user_data;
+ 	PangoFontDescription *desc;
+-	PangoFontMetrics *metrics;
+-	PangoLayout *layout;
+ 	logtype *logwindow;
+ 
+ 	if (!print_settings)
+@@ -104,16 +101,7 @@
+ 	data->font_height =
+ 		pango_units_to_double (pango_font_description_get_size (desc));
+ 
+-	layout = gtk_print_context_create_pango_layout (context);
+-	metrics = pango_context_get_metrics (pango_layout_get_context (layout),
+-		desc, pango_language_get_default ());
+-	data->font_width =
+-		pango_font_metrics_get_approximate_char_width (metrics)
+-		/ PANGO_SCALE;
+-
+ 	pango_font_description_free (desc);
+-	pango_font_metrics_unref (metrics);
+-	g_object_unref (layout);
+ 
+ 	data->top_margin =
+ 		gtk_page_setup_get_top_margin (print_page_setup, GTK_UNIT_POINTS);
+@@ -125,86 +113,43 @@
+ 		gtk_page_setup_get_page_width (print_page_setup, GTK_UNIT_POINTS);
+ }
+ 
+-gint
+-colwidth (gpointer arg, gint column, gint firstqso, gpointer user_data)
++static gint
++colwidth (GtkTreeModel *model, gint column, gint first, gint last,
++	PangoLayout *heading)
+ {
+-	PrintData *data = (PrintData *)user_data;
+-	gint i, lastqso, width = 0;
+-	GtkTreeIter iter;
+-	GtkTreeModel *model;
+-	GtkTreePath *path;
+-	gchar *pathstr, *it;
++	PangoLayout *layout = pango_layout_copy (heading);
++	PangoFontDescription *font = pango_font_description_copy
++		(pango_layout_get_font_description (heading));
++	gint i, width;
++
++	/* Match the renderer: bold headings and callsigns, regular row text. */
++	pango_layout_get_pixel_size (heading, &width, NULL);
++	if (column != CALL)
++		pango_font_description_set_weight (font, PANGO_WEIGHT_NORMAL);
++	pango_layout_set_font_description (layout, font);
++	pango_font_description_free (font);
+ 
+-	lastqso = firstqso - data->lines_per_page;
+-	if (lastqso < 0) lastqso = 0;
+-
+-	/* make sure the header fits */
+-	if (column == NR)
+-		width = g_utf8_strlen ("Nr", -1);
+-	else if (column == DATE)
+-		width = g_utf8_strlen ("Date", -1);
+-	else if (column == GMT)
+-		width = g_utf8_strlen ("UTC", -1);
+-	else if (column == GMTEND)
+-		width = g_utf8_strlen ("END", -1);
+-	else if (column == CALL)
+-		width = g_utf8_strlen ("Callsign", -1);
+-	else if (column == BAND)
+-		width = g_utf8_strlen ("MHz", -1);
+-	else if (column == MODE)
+-		width = g_utf8_strlen ("Mode", -1);
+-	else if (column == RST)
+-		width = g_utf8_strlen ("TX", -1);
+-	else if (column == MYRST)
+-		width = g_utf8_strlen ("RX", -1);
+-	else if (column == AWARDS)
+-		width = g_utf8_strlen ("Awards", -1);
+-	else if (column == QSLOUT)
+-		width = g_utf8_strlen ("Out", -1);
+-	else if (column == QSLIN)
+-		width = g_utf8_strlen ("In", -1);
+-	else if (column == POWER)
+-		width = g_utf8_strlen ("Pwr", -1);
+-	else if (column == NAME)
+-		width = g_utf8_strlen ("Name", -1);
+-	else if (column == QTH)
+-		width = g_utf8_strlen ("QTH", -1);
+-	else if (column == LOCATOR)
+-		width = g_utf8_strlen ("Locator", -1);
+-	else if (column == U1)
+-		width = g_utf8_strlen (preferences.freefield1, -1);
+-	else if (column == U2)
+-		width = g_utf8_strlen (preferences.freefield2, -1);
+-	else if (column == REMARKS)
+-		width = g_utf8_strlen ("Remarks", -1);
+-	else
+-		width = 4;
+-
+-	logtype *logwindow = (logtype *) arg;
+-	model = gtk_tree_view_get_model (GTK_TREE_VIEW(logwindow->treeview));
+-	for (i = firstqso; i > lastqso; i--)
++	/* Use exactly the same inclusive/exclusive row bounds as draw_page. */
++	for (i = first; i > last; i--)
+ 	{
+-		pathstr = g_strdup_printf("%d", i);
+-		path = gtk_tree_path_new_from_string (pathstr);
+-		if (path)
+-		{
+-			if (gtk_tree_model_get_iter (model, &iter, path))
+-			{
+-				gtk_tree_model_get (model, &iter, column, &it, -1);
+-				width = g_utf8_strlen (it, -1) > width
+-					? g_utf8_strlen (it, -1) : width;
+-			}
+-			else
+-				g_warning ("gui_gtkprintdialog->colwidth->GtkTreeIter");
++		GtkTreeIter iter;
++		GtkTreePath *path = gtk_tree_path_new_from_indices (i, -1);
++		if (gtk_tree_model_get_iter (model, &iter, path))
++		{
++			gchar *text = NULL;
++			gint cell_width;
++			gtk_tree_model_get (model, &iter, column, &text, -1);
++			pango_layout_set_text (layout, text ? text : "", -1);
++			pango_layout_get_pixel_size (layout, &cell_width, NULL);
++			width = MAX (width, cell_width);
++			g_free (text);
+ 		}
+-		else
+-			g_warning ("gui_gtkprintdialog->colwidth->GtkTreePath");
+-		g_free (pathstr);
++		gtk_tree_path_free (path);
+ 	}
+-	if (column == CALL)
+-		return (width + 4) * data->font_width;
+-	else
+-		return (width + 3) * data->font_width;
++	g_object_unref (layout);
++
++	/* Leave a gap after the widest text, in the same units as Cairo. */
++	return width + 8;
+ }
+ 
+ gboolean
+@@ -264,183 +209,64 @@
+ 		last = first - data->lines_per_page;
+ 		if (last < 0) last = -1;
+ 
+-		/* print the header and calculate column width for next 50 QSO's */
+-		if (boolnr) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "Nr", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wnr = colwidth (logwindow, NR, first, data);
+-		left = left + wnr; }
+-
+-		if (booldate) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "Date", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wdate = colwidth (logwindow, DATE, first, data);
+-		left = left + wdate; }
+-
+-		
+-		if (boolutc) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "UTC", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wgmt = colwidth (logwindow, GMT, first, data);
+-		left = left + wgmt; }
+-
++		/* Measure all enabled columns before drawing the table. */
+ 		gmtendok = column_visible (logwindow, GMTEND);
+-		if (gmtendok)
+-		{
+-			if (boolend) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "END", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wgmtend = colwidth (logwindow, GMTEND, first, data);
+-			left = left + wgmtend; }
+-		}
+-
+-		if (boolcall) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "Callsign", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wcall = colwidth (logwindow, CALL, first, data);
+-		left = left + wcall; }
+-
+-		if (boolmhz) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "MHz", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wband = colwidth (logwindow, BAND, first, data);
+-		left = left + wband; }
+-
+-		if (boolmode) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "Mode", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wmode = colwidth (logwindow, MODE, first, data);
+-		left = left + wmode; }
+-
+-		if (booltx) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "TX", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wrst = colwidth (logwindow, RST, first, data);
+-		left = left + wrst; }
+-
+-		if (boolrx) {
+-		cairo_move_to (cr, left, top);
+-		pango_layout_set_text (layout, "RX", -1);
+-		pango_cairo_show_layout (cr, layout);
+-		wmyrst = colwidth (logwindow, MYRST, first, data);
+-		left = left + wmyrst; }
+-
+ 		awardsok = column_visible (logwindow, AWARDS);
+-		if (awardsok)
+-		{
+-			if (boolawards) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "Awards", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wawards = colwidth (logwindow, AWARDS, first, data);
+-			left = left + wawards; }
+-		}
+-
+ 		qsloutok = column_visible (logwindow, QSLOUT);
+-		if (qsloutok)
+-		{
+-			if (boolqslout) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "Out", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wqslout = colwidth (logwindow, QSLOUT, first, data);
+-			left = left + wqslout; }
+-		}
+-
+ 		qslinok = column_visible (logwindow, QSLIN);
+-		if (qslinok)
+-		{
+-			if (boolqslin) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "In", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wqslin = colwidth (logwindow, QSLIN, first, data);
+-			left = left + wqslin; }
+-		}
+-
+ 		powerok = column_visible (logwindow, POWER);
+-		if (powerok)
+-		{
+-			if (boolpower) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "Pwr", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wpower = colwidth (logwindow, POWER, first, data);
+-			left = left + wpower; }
+-		}
+-
+ 		nameok = column_visible (logwindow, NAME);
+-		if (nameok)
+-		{
+-			if (boolname) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "Name", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wname = colwidth (logwindow, NAME, first, data);
+-			left = left + wname; }
+-		}
+-
+ 		qthok = column_visible (logwindow, QTH);
+-		if (qthok)
+-		{
+-			if (boolqth) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "QTH", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wqth = colwidth (logwindow, QTH, first, data);
+-			left = left + wqth; }
+-		}
+-
+ 		locatorok = column_visible (logwindow, LOCATOR);
+-		if (locatorok)
+-		{
+-			if (boollocator) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, "Locator", -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wlocator = colwidth (logwindow, LOCATOR, first, data);
+-			left = left + wlocator; }
+-		}
+-
+ 		u1ok = column_visible (logwindow, U1);
+-		if (u1ok)
+-		{
+-			if (boolfree1) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, preferences.freefield1, -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wu1 = colwidth (logwindow, U1, first, data);
+-			left = left + wu1; }
+-		}
+-
+ 		u2ok = column_visible (logwindow, U2);
+-		if (u2ok)
+-		{
+-			if (boolfree2) {
+-			cairo_move_to (cr, left, top);
+-			pango_layout_set_text (layout, preferences.freefield2, -1);
+-			pango_cairo_show_layout (cr, layout);
+-			wu2 = colwidth (logwindow, U2, first, data);
+-			left = left + wu2; }
+-		}
+-
+ 		remarksok = column_visible (logwindow, REMARKS);
+-		if (remarksok)
++		struct { gint field; const gchar *label; gboolean enabled; gint *width; } columns[] = {
++			{ NR, "Nr", boolnr, &wnr },
++			{ DATE, "Date", booldate, &wdate },
++			{ GMT, "UTC", boolutc, &wgmt },
++			{ GMTEND, "END", gmtendok && boolend, &wgmtend },
++			{ CALL, "Callsign", boolcall, &wcall },
++			{ BAND, "MHz", boolmhz, &wband },
++			{ MODE, "Mode", boolmode, &wmode },
++			{ RST, "TX", booltx, &wrst },
++			{ MYRST, "RX", boolrx, &wmyrst },
++			{ AWARDS, "Awards", awardsok && boolawards, &wawards },
++			{ QSLOUT, "Out", qsloutok && boolqslout, &wqslout },
++			{ QSLIN, "In", qslinok && boolqslin, &wqslin },
++			{ POWER, "Pwr", powerok && boolpower, &wpower },
++			{ NAME, "Name", nameok && boolname, &wname },
++			{ QTH, "QTH", qthok && boolqth, &wqth },
++			{ LOCATOR, "Locator", locatorok && boollocator, &wlocator },
++			{ U1, preferences.freefield1, u1ok && boolfree1, &wu1 },
++			{ U2, preferences.freefield2, u2ok && boolfree2, &wu2 },
++			{ REMARKS, "Remarks", remarksok && boolremarks, &wremarks },
++		};
++		gint table_width = 0;
++		gdouble available = gtk_print_context_get_width (context) - left;
++		gdouble scale = 1.0;
++		for (guint c = 0; c < G_N_ELEMENTS (columns); c++)
++		{
++			if (!columns[c].enabled) continue;
++			pango_layout_set_text (layout, columns[c].label, -1);
++			*columns[c].width = colwidth (model, columns[c].field, first, last, layout);
++			table_width += *columns[c].width;
++		}
++
++		/* Fit wide tables without changing the existing row height. */
++		if (available > 0 && table_width > available)
++			scale = available / table_width;
++		cairo_save (cr);
++		cairo_translate (cr, left, 0);
++		cairo_scale (cr, scale, 1);
++		cairo_translate (cr, -left, 0);
++		for (guint c = 0; c < G_N_ELEMENTS (columns); c++)
+ 		{
+-			if (boolremarks) {
++			if (!columns[c].enabled) continue;
+ 			cairo_move_to (cr, left, top);
+-		  	pango_layout_set_text (layout, "Remarks", -1);
++			pango_layout_set_text (layout, columns[c].label, -1);
+ 			pango_cairo_show_layout (cr, layout);
+-			wremarks = colwidth (logwindow, REMARKS, first, data);
+-			left = left + wremarks; }
++			left += *columns[c].width;
+ 		}
+ 
+ 		pango_font_description_set_weight (desc, PANGO_WEIGHT_NORMAL);
+@@ -452,7 +278,7 @@
+ 		cairo_set_source_rgb (cr, 0, 0, 0);
+ 		cairo_set_line_width (cr, 1);
+ 		cairo_move_to (cr, left, top);
+-		cairo_line_to (cr, data->page_width, top);
++		cairo_line_to (cr, left + available / scale, top);
+ 		cairo_stroke (cr);
+ 		linecount = pango_layout_get_line_count (layout);
+ 		top = top + linecount * data->font_height;
+@@ -540,22 +366,22 @@
+ 				left = left + wawards; }
+ 			}
+ 
+-			if (qslinok)
++			if (qsloutok)
+ 			{
+-				if (boolqslin) {
++				if (boolqslout) {
+ 				cairo_move_to (cr, left, top);
+-			  	pango_layout_set_text (layout, item[QSLIN], -1);
++			  	pango_layout_set_text (layout, item[QSLOUT], -1);
+ 				pango_cairo_show_layout (cr, layout);
+-				left = left + wqslin; }
++				left = left + wqslout; }
+ 			}
+ 
+-			if (qsloutok)
++			if (qslinok)
+ 			{
+-				if (boolqslout) {
++				if (boolqslin) {
+ 				cairo_move_to (cr, left, top);
+-			  	pango_layout_set_text (layout, item[QSLOUT], -1);
++			  	pango_layout_set_text (layout, item[QSLIN], -1);
+ 				pango_cairo_show_layout (cr, layout);
+-				left = left + wqslout; }
++				left = left + wqslin; }
+ 			}
+ 
+ 			if (powerok)
+@@ -627,6 +453,7 @@
+ 			} else g_warning ("gui_gtkprintdialog->draw_page->GtkTreeIter");
+ 
+ 		}
++		cairo_restore (cr);
+ 		left = data->left_margin;
+ 		top = data->page_height - 1.5 * data->font_height;
+ 		cairo_set_source_rgb (cr, 0, 0, 0);
