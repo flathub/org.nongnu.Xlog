@@ -28,6 +28,7 @@
   <url type="homepage">https://xlog.nongnu.org</url>
   <url type="bugtracker">https://savannah.nongnu.org/bugs/?group=xlog</url>
   <releases>
+    <release version="3.0.3" date="2026-12-31"/>
     <release version="3.0.2" date="2026-12-27"/>
     <release version="3.0.1" date="2026-12-19"/>
     <release version="3.0.0" date="2026-12-16"/>

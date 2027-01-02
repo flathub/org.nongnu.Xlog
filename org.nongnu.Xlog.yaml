@@ -40,8 +40,8 @@ modules:
       - install -Dm644 org.nongnu.Xlog.metainfo.xml -t /app/share/metainfo/
     sources:
       - type: archive
-        url: https://download.savannah.nongnu.org/releases/xlog/xlog-3.0.2.tar.gz
-        sha256: 6b10434256091d97c0a59efdaa5dbeddedcada085b9ecf0118541bff76d4a69e
+        url: https://download.savannah.nongnu.org/releases/xlog/xlog-3.0.3.tar.gz
+        sha256: 5a619748b80b032073cfb822803cd32d214dec3e7c347878abfa89396b423961
         x-checker-data:
           type: anitya
           project-id: 15625
